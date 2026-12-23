@@ -1,0 +1,6 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/almighty/elephant/elephant"
+	"$surfaceprop" "wood"
+	"$bumpmap" "models/almighty/elephant/elephant_normal"
+}

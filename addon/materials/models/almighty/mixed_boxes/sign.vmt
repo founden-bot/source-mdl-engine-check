@@ -1,0 +1,5 @@
+"UnlitGeneric"
+{
+	"$basetexture" "models/almighty/mixed_boxes/sign"
+	"$surfaceprop" "wood"
+}

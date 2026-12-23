@@ -1,0 +1,5 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/almighty/mixed_boxes/painted"
+	"$surfaceprop" "wood"
+}

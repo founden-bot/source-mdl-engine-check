@@ -1,0 +1,5 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/almighty/mixed_boxes/checker_tint"
+	"$surfaceprop" "wood"
+}

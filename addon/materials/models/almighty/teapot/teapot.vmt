@@ -1,0 +1,10 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/almighty/teapot/teapot"
+	"$surfaceprop" "wood"
+	"$bumpmap" "models/almighty/teapot/teapot_normal"
+	"$phong" "1"
+	"$phongboost" "2.00"
+	"$phongexponent" "150"
+	"$phongfresnelranges" "[0.05 0.5 1]"
+}

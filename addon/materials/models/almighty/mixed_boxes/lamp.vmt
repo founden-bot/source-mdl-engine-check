@@ -1,0 +1,7 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/almighty/mixed_boxes/lamp"
+	"$surfaceprop" "wood"
+	"$selfillum" "1"
+	"$selfillummask" "models/almighty/mixed_boxes/lamp_glow"
+}

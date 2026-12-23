@@ -1,0 +1,8 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/almighty/mixed_boxes/leaves"
+	"$surfaceprop" "wood"
+	"$alphatest" "1"
+	"$alphatestreference" "0.50"
+	"$nocull" "1"
+}
