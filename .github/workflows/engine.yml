@@ -45,24 +45,7 @@ jobs:
           if ! grep -qF '[check] done' ~/log.txt garrysmod/data/engine_check.txt 2>/dev/null; then
             P=$(pgrep -f srcds_linux | tail -1); echo "still running: $P"; sudo gdb -p $P -batch -ex 'thread apply all bt 12' 2>/dev/null | grep -E '^#|^Thread' | head -60
           fi
-          wait || true
+          pkill -f srcds_linux || true; sleep 1
           grep -aiE 'error|warn|bad|missing|fail' ~/log.txt | head -40
           echo ======
           cat garrysmod/data/engine_check.txt || (echo 'the check never ran'; exit 1)
-  game-models:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/cache/restore@v5
-        id: server
-        with:
-          path: ~/gmod
-          key: gmod-ds-linux-2
-      - name: Describe the game's own models
-        run: |
-          mkdir -p ~/m
-          python3 tools/from_vpk.py ~/gmod ~/m models/props_junk/wood_crate001a. models/props_c17/oildrum001. models/props_c17/furnituretable001a. models/props_c17/furniturechair001a. models/player/kleiner. models/m_anm. models/f_anm. models/weapons/c_arms_citizen. scripts/surfaceproperties | cut -c1-120 | head -80
-          cd ~/m
-          echo "#### c_arms"; python3 $GITHUB_WORKSPACE/tools/dump_mdl.py models/weapons/c_arms_citizen.mdl 90 | cut -c1-700
-          echo "#### f_anm"; python3 $GITHUB_WORKSPACE/tools/dump_mdl.py models/f_anm.mdl 120 | cut -c1-700

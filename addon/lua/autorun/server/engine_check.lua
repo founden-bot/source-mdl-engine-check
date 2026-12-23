@@ -19,7 +19,10 @@ local function place()
     out("ground " .. vec(ground) .. " hit " .. tostring(t.Hit) .. " world " .. tostring(t.HitWorld))
   end
   slot = slot + 1
-  return ground + Vector((slot % 6) * 300, math.floor(slot / 6) * 300, 0)
+  local at = ground + Vector((slot % 6) * 300, math.floor(slot / 6) * 300, 0)
+  local t = util.TraceLine({ start = at + Vector(0, 0, 500), endpos = at - Vector(0, 0, 2000), mask = MASK_SOLID })
+  if math.abs(t.HitPos.z - at.z) > 0.1 then out("  the ground here is " .. string.format("%.2f", t.HitPos.z - at.z) .. " off") end
+  return Vector(at.x, at.y, t.HitPos.z)
 end
 
 local falling = {}
@@ -67,21 +70,36 @@ local function dummy(path, at)
   return e
 end
 
-local function pose(e, name, cycle)
+-- A new one for each pose: an entity's bones are worked out once in a tick.
+local function pose(path, at, name, cycle, dump)
+  local e = dummy(path, at)
   local s = e:LookupSequence(name)
-  if not s or s < 0 then return nil end
+  if not s or s < 0 then e:Remove() return nil end
   e:SetSequence(s)
   e:SetCycle(cycle)
   e:SetPlaybackRate(0)
-  e:InvalidateBoneCache()
   local r = {}
   for _, b in ipairs(BONES) do
     local i = e:LookupBone("ValveBiped.Bip01_" .. b)
     if i then
       local m = e:GetBoneMatrix(i)
-      if m then r[b] = { e:WorldToLocal(m:GetTranslation()), m:GetAngles() } end
+      if m then r[b] = { m:GetTranslation() - at, m:GetAngles() } end
     end
   end
+  if dump then
+    local line = {}
+    for i = 0, e:GetBoneCount() - 1 do
+      local m = e:GetBoneMatrix(i)
+      local t = {}
+      if m then
+        m:SetTranslation(m:GetTranslation() - at)
+        for _, row in ipairs(m:ToTable()) do for c = 1, 4 do t[#t + 1] = string.format("%.4f", row[c]) end end
+        line[#line + 1] = e:GetBoneName(i) .. "=" .. table.concat(t, ",", 1, 12)
+      end
+    end
+    out("POSE " .. path .. " " .. name .. " " .. cycle .. " " .. table.concat(line, ";"))
+  end
+  e:Remove()
   return r
 end
 
@@ -98,7 +116,7 @@ local function checkPlayer(path, like)
   out("  attachments " .. table.concat(names, ","))
   for _, s in ipairs({ "ragdoll", unpack(SEQUENCES) }) do
     for _, cycle in ipairs({ 0.05, 0.55 }) do
-      local x, y = pose(a, s, cycle), pose(b, s, cycle)
+      local x, y = pose(path, at, s, cycle, cycle > 0.5), pose(like, at, s, cycle)
       if not x then out("  " .. s .. ": not found") break end
       if y then
         local worst, which, low = 0, "", 1e9
@@ -136,7 +154,12 @@ local function run()
   local list = file.Read("lua/engine_check_models.lua", "GAME") or ""
   for line in string.gmatch(list, "[^\r\n]+") do
     local w = string.Explode(" ", string.Trim(line))
-    if w[1] == "prop" or w[1] == "player" then
+    if w[1] == "hands" then
+      local e = dummy(w[2], place())
+      out("hands " .. w[2] .. " valid=" .. tostring(util.IsValidModel(w[2])) .. " bones " .. e:GetBoneCount() .. " sequences " .. e:GetSequenceCount() .. " materials " .. table.concat(e:GetMaterials() or {}, ","))
+      out("  in the game's list: " .. tostring(player_manager.TranslatePlayerHands(w[3]) and player_manager.TranslatePlayerHands(w[3]).model) .. ", " .. tostring(player_manager.TranslatePlayerModel(w[3])))
+      e:Remove()
+    elseif w[1] == "prop" or w[1] == "player" then
       local ok, err = pcall(w[1] == "prop" and checkProp or checkPlayer, w[2], w[3])
       if not ok then out("  ERROR " .. tostring(err)) end
     end
@@ -145,6 +168,11 @@ local function run()
     for _, p in ipairs(falling) do
       local e = p[2]
       if IsValid(e) then
+        local under = 1e9
+        for i = 0, e:GetPhysicsObjectCount() - 1 do
+          local o = e:GetPhysicsObjectNum(i)
+          for _, hull in ipairs(o:GetMeshConvexes() or {}) do for _, v in ipairs(hull) do under = math.min(under, o:LocalToWorld(v.pos).z - p[3].z) end end
+        end
         local lo, hi, fast = Vector(1e9, 1e9, 1e9), Vector(-1e9, -1e9, -1e9), 0
         for i = 0, e:GetPhysicsObjectCount() - 1 do
           local o = e:GetPhysicsObjectNum(i)
@@ -155,7 +183,7 @@ local function run()
           end
           fast = math.max(fast, o:GetVelocity():Length())
         end
-        out("after 8s " .. p[1] .. " spans " .. vec(lo) .. " | " .. vec(hi) .. " above the ground, turned " .. ang(e:GetAngles()) .. ", speed " .. string.format("%.2f", fast) .. ", asleep " .. tostring(e:GetPhysicsObject():IsAsleep()))
+        out("after 8s " .. p[1] .. " lowest point " .. string.format("%.2f", under) .. " spans " .. vec(lo) .. " | " .. vec(hi) .. " above the ground, turned " .. ang(e:GetAngles()) .. ", speed " .. string.format("%.2f", fast) .. ", asleep " .. tostring(e:GetPhysicsObject():IsAsleep()))
       else
         out("after 8s " .. p[1] .. " IS GONE")
       end
