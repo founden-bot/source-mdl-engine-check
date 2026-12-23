@@ -123,18 +123,24 @@ local function watch(class, again)
   if not IsValid(bot) then out("  IT IS GONE") return end
   if not again then
 
-  -- A shot from the front, then a hit of 150.
-  local c = bot:GetPos() + Vector(0, 0, math.min(bot:OBBMaxs().z, 60) * 0.7)
-  local t = util.TraceLine({ start = c + Vector(300, 0, 0), endpos = c - Vector(300, 0, 0), mask = MASK_SHOT, filter = who })
+  -- Shots from the front at five places on it and one past its side, then a hit of 150.
+  local lo, hi = bot:GetModelBounds()
+  local wide, tall, met = hi.y * bot:GetModelScale(), hi.z * bot:GetModelScale(), {}
+  for _, at in ipairs({ { 0, 0.5 }, { 0.85, 0.5 }, { -0.85, 0.5 }, { 0, 0.92 }, { 0, 0.08 }, { 1.4, 0.5 } }) do
+    local turn = Angle(0, bot:GetAngles().y, 0)
+    local c = bot:GetPos() + turn:Right() * at[1] * wide + Vector(0, 0, at[2] * tall)
+    local t = util.TraceLine({ start = c + turn:Forward() * 400, endpos = c - turn:Forward() * 400, mask = MASK_SHOT, filter = who })
+    met[#met + 1] = tostring(t.Entity == bot)
+  end
   killed = nil
   if class == "nextbot_test_hurt" then
     bot:TakeDamage(150, who, who) wait(0.3)
-    out("  a bullet meets it " .. tostring(t.Entity == bot) .. "; 150 damage: gone " .. tostring(not IsValid(bot)) .. ", kill feed " .. tostring(killed))
+    out("  bullets meet it (middle, right, left, top, foot, past it) " .. table.concat(met, " ") .. "; 150 damage: gone " .. tostring(not IsValid(bot)) .. ", kill feed " .. tostring(killed))
     if IsValid(bot) then bot:Remove() end
     return
   end
   bot:TakeDamage(150, who, who) wait(0.2)
-  out("  a bullet meets it " .. tostring(t.Entity == bot) .. "; 150 damage: still here " .. tostring(IsValid(bot)) .. ", kill feed " .. tostring(killed))
+  out("  bullets meet it (middle, right, left, top, foot, past it) " .. table.concat(met, " ") .. "; 150 damage: still here " .. tostring(IsValid(bot)) .. ", kill feed " .. tostring(killed))
 
   RunConsoleCommand("ai_disabled", "1") wait(0.3)
   who = person(1, home) bot:SetPos(ground(700, 0)) wait(1.5)

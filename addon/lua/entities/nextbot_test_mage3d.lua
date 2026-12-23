@@ -28,6 +28,8 @@ ENT.RenderGroup = BOT.model and RENDERGROUP_OPAQUE or RENDERGROUP_TRANSLUCENT
 list.Set("NPC", CLASS, { Name = BOT.name, Class = CLASS, Category = "Nextbots" })
 
 local STEP, UP = 20, Vector(0, 0, 1)
+-- True on a map whose mesh was only just generated too.
+local function meshed() return navmesh.GetNavAreaCount() > 0 end
 local HALF = 13 -- narrow enough for every doorway, whatever the picture's size
 local TALL = math.Clamp(BOT.height, 24, 68)
 
@@ -108,18 +110,17 @@ if BOT.picture then
 	resource.AddFile("materials/" .. BOT.picture .. ".vmt")
 	resource.AddFile("materials/" .. BOT.picture .. "_icon.vmt")
 	resource.AddSingleFile("materials/entities/" .. CLASS .. ".png")
+	resource.AddFile(BOT.body)
 end
 for _, s in ipairs({ BOT.chaseSound, BOT.caughtSound }) do
 	if s ~= "" then resource.AddSingleFile("sound/" .. s) end
 end
 
 function ENT:Initialize()
-	-- A picture has no body of its own: a player's, unseen and as tall as the picture, is what bullets hit.
-	self:SetModel(BOT.model or "models/player/kleiner.mdl")
-	local scale = BOT.model and 1 or BOT.height / 72
+	self:SetModel(BOT.model or BOT.body)
+	local scale = BOT.model and 1 or BOT.height / BOT.bodyHeight
 	if not BOT.model then
 		self:SetModelScale(scale)
-		self:ResetSequence(self:LookupSequence("idle_all_01"))
 		self:DrawShadow(false)
 	end
 	self:SetHealth(BOT.health > 0 and BOT.health or 1e6)
@@ -133,7 +134,7 @@ function ENT:Initialize()
 	self.loco:SetDeceleration(math.max(BOT.speed * 3, 600))
 	self.loco:SetMaxYawRate(720)
 	self.nextCatch, self.nextClear, self.nextLook, self.nextNoise = 0, 0, 0, 0
-	self.stuck, self.side, self.feeling = 0, 1, 0
+	self.stuck, self.side, self.sideTill, self.feeling = 0, 1, 0, 0
 end
 
 -- Heard and seen from anywhere, not only from the next room.
@@ -280,7 +281,7 @@ function ENT:HopTo(goal)
 	self.loco:SetVelocity(along + UP * up)
 end
 
-local TURNS = { 0, 30, -30, 60, -60, 90, -90, 130, -130 }
+local TURNS = { 30, 60, 90, 120, 150 }
 
 -- Straight at them, feeling its way round walls: for maps without a navigation mesh, and for the last few steps.
 function ENT:Toward(goal, target)
@@ -299,13 +300,18 @@ function ENT:Toward(goal, target)
 		if free(want, 70) then
 			self:HopTo(me + Angle(0, want, 0):Forward() * 80 + UP * 50)
 		else
-			for _, turn in ipairs(TURNS) do
-				if free(want + turn * self.side, STEP) then
-					go = want + turn * self.side
-					if turn < 0 then self.side = -self.side end
-					break
-				end
+			-- One hand on the wall: it keeps to the side it chose, and tries the other when that led nowhere.
+			local function turned(side)
+				for _, turn in ipairs(TURNS) do if free(want + turn * side, STEP) then return turn end end
+				return 180
 			end
+			local turn = turned(self.side)
+			if CurTime() > self.sideTill then
+				local other = turned(-self.side)
+				if other < turn or (other == turn and self.sideTill > 0) then self.side, turn = -self.side, other end
+				self.sideTill = CurTime() + 7
+			end
+			go = want + turn * self.side
 		end
 	elseif goal.z - me.z > 40 and flat(goal, me) < 130 then
 		self:HopTo(goal)
@@ -327,7 +333,7 @@ function ENT:WayCost(area, from, ladder, _, length)
 end
 
 function ENT:OnMesh()
-	return navmesh.IsLoaded() and IsValid(navmesh.GetNearestNavArea(self:GetPos(), false, 300, false, false))
+	return meshed() and IsValid(navmesh.GetNearestNavArea(self:GetPos(), false, 300, false, false))
 end
 
 function ENT:Unstick(target)
@@ -338,12 +344,13 @@ function ENT:Unstick(target)
 	self.wasAt = at
 	if moved > 24 or self:Reaches(target) then self.stuck = 0 return end
 	self.stuck = self.stuck + 1
-	-- Something the mesh knows nothing of (a prop, a closed gate): it feels its way round that for a while.
-	self.feeling = CurTime() + 3
+	-- Something the mesh knows nothing of (a prop, a closed gate): it feels its way round that until it is past it.
+	if CurTime() > self.feeling then self.feelFrom = flat(at, target:GetPos()) end
+	self.feeling = CurTime() + 8
 	self.loco:ClearStuck()
 	self:ClearTheWay()
 	if self.stuck % 5 == 0 then
-		local area = navmesh.IsLoaded() and navmesh.GetNearestNavArea(at, false, 2000, false, false)
+		local area = meshed() and navmesh.GetNearestNavArea(at, false, 2000, false, false)
 		if IsValid(area) then self:SetPos(area:GetClosestPointOnArea(at) + UP * 4) return end
 	end
 	if self.stuck > 1 then
@@ -380,6 +387,7 @@ function ENT:Chase(target)
 			end
 			-- Beside them, or where the way ends before it reaches them: straight on.
 			local close = far < 160 and clear(self:WorldSpaceCenter(), target:WorldSpaceCenter())
+			if CurTime() < self.feeling and flat(me, goal) < self.feelFrom - 80 then self.feeling = 0 end
 			if onMesh and way:IsValid() and not close and CurTime() > self.feeling and (whole or way:GetCursorPosition() < way:GetLength() - 40) then
 				way:Update(self)
 				local step = way:GetCurrentGoal()
@@ -412,7 +420,7 @@ end
 
 local told
 function ENT:RunBehaviour()
-	if not navmesh.IsLoaded() and not told then
+	if not meshed() and not told then
 		told = true
 		PrintMessage(HUD_PRINTTALK, BOT.name .. ": this map has no navigation mesh, so I walk straight at you. For one, type sv_cheats 1 and then nav_generate in the console.")
 	end
