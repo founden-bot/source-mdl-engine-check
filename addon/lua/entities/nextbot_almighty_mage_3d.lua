@@ -1,9 +1,9 @@
--- Test Mage 3D: a nextbot for Garry's Mod, made with Almighty (almighty.you/nextbot-maker).
+-- Almighty Mage: a nextbot for Garry's Mod, made with Almighty (almighty.you/nextbot-maker).
 -- Everything it does is set here. Change a value, save this file, and spawn it again.
 local BOT = {
-	name = "Test Mage 3D",
+	name = "Almighty Mage",
 	model = "models/player/almighty/almighty_mage.mdl",
-	width = 32, height = 72,
+	width = 60, height = 72,
 	gait = "run", -- how it moves: "run" or "zombie"
 	speed = 380, -- a player walks at 200 and sprints at 400
 	catch = "kill", -- what it does to whoever it reaches: "kill", "hurt" or "follow"
@@ -15,7 +15,7 @@ local BOT = {
 	chaseSound = "", chaseHeard = 2000, -- how far away the chase is heard
 	caughtSound = "",
 }
-local CLASS = "nextbot_test_mage3d"
+local CLASS = "nextbot_almighty_mage_3d"
 
 AddCSLuaFile()
 
@@ -127,6 +127,9 @@ function ENT:Initialize()
 	self:SetMaxHealth(self:Health())
 	-- The game multiplies these by the model's scale; its way through a door stays the same at any size.
 	self:SetCollisionBounds(Vector(-HALF, -HALF, 0) / scale, Vector(HALF, HALF, TALL) / scale)
+	-- A shot counts anywhere on it, also where it is wider or taller than what it walks with.
+	local around = BOT.width * 0.75
+	self:SetSurroundingBounds(Vector(-around, -around, -8), Vector(around, around, BOT.height + 8))
 	self.loco:SetStepHeight(STEP)
 	self.loco:SetJumpHeight(80)
 	self.loco:SetDeathDropHeight(1e5)

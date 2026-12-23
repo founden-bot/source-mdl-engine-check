@@ -3,6 +3,9 @@
 	"$basetexture" "models/player/almighty/almighty_dwarf/almighty_dwarf"
 	"$surfaceprop" "flesh"
 	"$halflambert" "1"
-	"$nocull" "1"
 	"$bumpmap" "models/player/almighty/almighty_dwarf/almighty_dwarf_normal"
+	"$phong" "1"
+	"$phongboost" "1.00"
+	"$phongexponent" "15"
+	"$phongfresnelranges" "[0.05 0.5 1]"
 }

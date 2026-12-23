@@ -128,6 +128,9 @@ function ENT:Initialize()
 	self:SetMaxHealth(self:Health())
 	-- The game multiplies these by the model's scale; its way through a door stays the same at any size.
 	self:SetCollisionBounds(Vector(-HALF, -HALF, 0) / scale, Vector(HALF, HALF, TALL) / scale)
+	-- A shot counts anywhere on it, also where it is wider or taller than what it walks with.
+	local around = BOT.width * 0.75
+	self:SetSurroundingBounds(Vector(-around, -around, -8), Vector(around, around, BOT.height + 8))
 	self.loco:SetStepHeight(STEP)
 	self.loco:SetJumpHeight(80)
 	self.loco:SetDeathDropHeight(1e5)
