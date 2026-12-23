@@ -116,13 +116,16 @@ end
 function ENT:Initialize()
 	-- A picture has no body of its own: a player's, unseen and as tall as the picture, is what bullets hit.
 	self:SetModel(BOT.model or "models/player/kleiner.mdl")
+	local scale = BOT.model and 1 or BOT.height / 72
 	if not BOT.model then
-		self:SetModelScale(BOT.height / 72)
+		self:SetModelScale(scale)
+		self:ResetSequence(self:LookupSequence("idle_all_01"))
 		self:DrawShadow(false)
 	end
 	self:SetHealth(BOT.health > 0 and BOT.health or 1e6)
 	self:SetMaxHealth(self:Health())
-	self:SetCollisionBounds(Vector(-HALF, -HALF, 0), Vector(HALF, HALF, TALL))
+	-- The game multiplies these by the model's scale; its way through a door stays the same at any size.
+	self:SetCollisionBounds(Vector(-HALF, -HALF, 0) / scale, Vector(HALF, HALF, TALL) / scale)
 	self.loco:SetStepHeight(STEP)
 	self.loco:SetJumpHeight(80)
 	self.loco:SetDeathDropHeight(1e5)
@@ -130,7 +133,7 @@ function ENT:Initialize()
 	self.loco:SetDeceleration(math.max(BOT.speed * 3, 600))
 	self.loco:SetMaxYawRate(720)
 	self.nextCatch, self.nextClear, self.nextLook, self.nextNoise = 0, 0, 0, 0
-	self.stuck, self.side = 0, 1
+	self.stuck, self.side, self.feeling = 0, 1, 0
 end
 
 -- Heard and seen from anywhere, not only from the next room.
@@ -335,14 +338,18 @@ function ENT:Unstick(target)
 	self.wasAt = at
 	if moved > 24 or self:Reaches(target) then self.stuck = 0 return end
 	self.stuck = self.stuck + 1
+	-- Something the mesh knows nothing of (a prop, a closed gate): it feels its way round that for a while.
+	self.feeling = CurTime() + 3
 	self.loco:ClearStuck()
 	self:ClearTheWay()
 	if self.stuck % 5 == 0 then
 		local area = navmesh.IsLoaded() and navmesh.GetNearestNavArea(at, false, 2000, false, false)
 		if IsValid(area) then self:SetPos(area:GetClosestPointOnArea(at) + UP * 4) return end
 	end
-	local yaw = (target:GetPos() - at):Angle().y + math.Rand(-35, 35) * self.stuck
-	self:HopTo(at + Angle(0, yaw, 0):Forward() * 110 + UP * 40)
+	if self.stuck > 1 then
+		local yaw = (target:GetPos() - at):Angle().y + math.Rand(-35, 35) * self.stuck
+		self:HopTo(at + Angle(0, yaw, 0):Forward() * 110 + UP * 40)
+	end
 end
 
 function ENT:HandleStuck() self.loco:ClearStuck() end
@@ -373,7 +380,7 @@ function ENT:Chase(target)
 			end
 			-- Beside them, or where the way ends before it reaches them: straight on.
 			local close = far < 160 and clear(self:WorldSpaceCenter(), target:WorldSpaceCenter())
-			if onMesh and way:IsValid() and not close and (whole or way:GetCursorPosition() < way:GetLength() - 40) then
+			if onMesh and way:IsValid() and not close and CurTime() > self.feeling and (whole or way:GetCursorPosition() < way:GetLength() - 40) then
 				way:Update(self)
 				local step = way:GetCurrentGoal()
 				if step and (step.type == 2 or step.type == 3) and flat(step.pos, me) < 100 then self:HopTo(step.pos) end

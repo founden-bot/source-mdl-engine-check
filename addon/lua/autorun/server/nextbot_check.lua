@@ -6,9 +6,11 @@ local routine
 local function wait(seconds) local till = CurTime() + seconds while CurTime() < till do coroutine.yield() end end
 local function n(x) return string.format("%.0f", x) end
 
+-- A flat field of the map, away from its buildings: every place below is measured from here.
+local FIELD = Vector(4000, 4000, 0)
 local floor
 local function ground(x, y)
-  return util.TraceLine({ start = Vector(x, y, floor + 400), endpos = Vector(x, y, floor - 400), mask = MASK_SOLID_BRUSHONLY }).HitPos
+  return util.TraceLine({ start = Vector(FIELD.x + x, FIELD.y + y, floor + 300), endpos = Vector(FIELD.x + x, FIELD.y + y, floor - 300), mask = MASK_SOLID_BRUSHONLY }).HitPos
 end
 
 local people = {}
@@ -43,6 +45,11 @@ local function hunt(label, bot, who, seconds, near)
     if CurTime() - last > 1 then last = CurTime() path[#path + 1] = n(d) .. "@" .. n(bot:GetPos().z - floor) end
     if d < near or not who:Alive() then arrived = CurTime() - from break end
     coroutine.yield()
+  end
+  if not arrived and IsValid(bot) then
+    local a = bot:GetPos() + Vector(0, 0, 22)
+    local t = util.TraceHull({ start = a, endpos = a + (who:GetPos() - bot:GetPos()):GetNormalized() * 90, mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 45), mask = MASK_PLAYERSOLID, filter = { bot, who } })
+    label = label .. " (before it: " .. (t.Hit and tostring(t.Entity) .. " at " .. n(t.Fraction * 90) .. (t.StartSolid and " inside" or "") or "nothing") .. ", at " .. tostring(bot:GetPos() - Vector(FIELD.x, FIELD.y, floor)) .. ", person at " .. tostring(who:GetPos() - Vector(FIELD.x, FIELD.y, floor)) .. ")"
   end
   wait(0.3)
   out(string.format("  %s: %s, top speed %s, away and up %s, health %s to %s, alive %s, hunting %s, sequences %s", label, arrived and string.format("REACHED in %.1fs", arrived) or "NOT REACHED", n(fastest), table.concat(path, " "),
@@ -96,11 +103,10 @@ local function drawing(class)
   out("  drawing " .. (ok and "runs" or "FAILS " .. tostring(err)) .. ": " .. table.concat(said, ", "))
 end
 
-local function watch(class)
+local function watch(class, again)
   local info = list.Get("NPC")[class]
   local stored = scripted_ents.GetStored(class)
-  out("nextbot " .. class .. " in the menu " .. tostring(info and info.Name) .. " under " .. tostring(info and info.Category) .. ", registered " .. tostring(stored ~= nil))
-  drawing(class)
+  if again then out("nextbot " .. class .. " with " .. (navmesh.IsLoaded() and navmesh.GetNavAreaCount() .. " areas of mesh" or "NO MESH")) else out("nextbot " .. class .. " in the menu " .. tostring(info and info.Name) .. " under " .. tostring(info and info.Category) .. ", registered " .. tostring(stored ~= nil)) drawing(class) end
   if not info then return end
   local follow, hurt = string.find(class, "follow"), string.find(class, "hurt")
   local near = follow and 125 or 0
@@ -112,9 +118,10 @@ local function watch(class)
   if not bot then return end
   out("  hull " .. tostring(bot:OBBMins()) .. " | " .. tostring(bot:OBBMaxs()) .. " scale " .. n(bot:GetModelScale() * 100) .. "% health " .. n(bot:Health()) .. " mesh " .. tostring(navmesh.IsLoaded()))
   if hurt then who:SetHealth(100) end
-  hunt("open ground", bot, who, 12, hurt and 60 or near)
+  hunt("open ground", bot, who, 9, hurt and 60 or near)
   if hurt then wait(2) out("  after 2 s beside it health " .. n(who:Health())) end
   if not IsValid(bot) then out("  IT IS GONE") return end
+  if not again then
 
   -- A shot from the front, then a hit of 150.
   local c = bot:GetPos() + Vector(0, 0, math.min(bot:OBBMaxs().z, 60) * 0.7)
@@ -134,13 +141,14 @@ local function watch(class)
   local a = bot:GetPos():Distance2D(ground(700, 0))
   RunConsoleCommand("ai_disabled", "0")
   out("  with ai_disabled it moved " .. n(a))
+  end
 
   -- Round a wall 380 wide, with nothing but its own feeling about.
   local walls = { wall(ground(400, 0), 0) }
   if string.find(class, "kill") then walls[2] = wall(ground(400, 380), 0) end
   local lo, hi = walls[1]:WorldSpaceAABB()
   who = person(1, home) bot:SetPos(ground(800, 0)) wait(0.1)
-  hunt("wall " .. n(hi.x - lo.x) .. "x" .. n(hi.y - lo.y) .. "x" .. n(hi.z - lo.z), bot, who, 14, near)
+  hunt("wall " .. n(hi.x - lo.x) .. "x" .. n(hi.y - lo.y) .. "x" .. n(hi.z - lo.z), bot, who, 10, near)
   for _, w in ipairs(walls) do if IsValid(w) then w:Remove() end end
 
   -- Through a closed door between two walls.
@@ -152,35 +160,42 @@ local function watch(class)
   local sides = { wall(ground(400, d1.y - 196), 0), wall(ground(400, d2.y + 196), 0) }
   for _, w in ipairs(sides) do w:SetKeyValue("spawnflags", "8") w.PhysgunDisabled = true w:SetMoveType(MOVETYPE_NONE) w:PhysicsDestroy() w:PhysicsInitStatic(SOLID_VPHYSICS) end
   who = person(1, home) bot:SetPos(ground(800, 0)) wait(0.1)
-  hunt("door " .. n(d2.x - d1.x) .. "x" .. n(d2.y - d1.y) .. "x" .. n(d2.z - d1.z), bot, who, 14, near)
+  hunt("door " .. n(d2.x - d1.x) .. "x" .. n(d2.y - d1.y) .. "x" .. n(d2.z - d1.z), bot, who, 10, near)
   out("  the door is " .. (IsValid(door) and (door:GetNoDraw() and "kicked in" or "turned " .. n(door:GetAngles().y)) or "gone"))
   if IsValid(door) then door:Remove() end
   for _, w in ipairs(sides) do if IsValid(w) then w:Remove() end end
   if IsValid(bot) then bot:Remove() end
 end
 
--- A mesh: a corridor that goes round, and a ledge 60 high at its end.
+-- A mesh of our own: a corridor that goes round a real wall, and a ledge at its end.
 local function onMesh(class)
+  navmesh.Reset()
   local z = floor
-  local function area(x0, y0, x1, y1, up) return navmesh.CreateNavArea(Vector(x0, y0, z + (up or 0)), Vector(x1, y1, z + (up or 0))) end
-  local parts = { area(3000, 0, 3200, 200), area(3000, 200, 3200, 1200), area(3200, 1000, 3800, 1200), area(3600, 200, 3800, 1000), area(3600, 0, 3800, 200) }
+  local function area(x0, y0, x1, y1, up) return navmesh.CreateNavArea(FIELD + Vector(x0, y0, z + (up or 0)), FIELD + Vector(x1, y1, z + (up or 0))) end
+  local parts = { area(0, 0, 200, 200), area(0, 200, 200, 1200), area(200, 1000, 800, 1200), area(600, 200, 800, 1000), area(600, 0, 800, 200) }
   for i = 1, #parts - 1 do parts[i]:ConnectTo(parts[i + 1]) parts[i + 1]:ConnectTo(parts[i]) end
-  out("mesh of " .. navmesh.GetNavAreaCount() .. " areas, loaded " .. tostring(navmesh.IsLoaded()))
-  local who = person(1, ground(3700, 60))
-  local bot = call(class, who, ground(3100, 60))
+  local walls = {}
+  for i = 0, 2 do walls[#walls + 1] = wall(ground(400, -180 + i * 380), 0) end
+  for _, w in ipairs(walls) do w:SetMoveType(MOVETYPE_NONE) w:PhysicsDestroy() w:PhysicsInitStatic(SOLID_VPHYSICS) end
+  out("mesh of our own, " .. navmesh.GetNavAreaCount() .. " areas, loaded " .. tostring(navmesh.IsLoaded()))
+  local who = person(1, ground(700, 60))
+  local bot = call(class, who, ground(100, 60))
   if not bot then return end
   hunt("round the corridor (600 across, 2,600 along)", bot, who, 14, 0)
   if IsValid(bot) then bot:Remove() end
+  for _, w in ipairs(walls) do w:Remove() end
   local step = ents.Create("prop_physics")
-  step:SetModel("models/hunter/blocks/cube4x4x1.mdl") step:SetPos(Vector(3700, -300, z + 24)) step:Spawn() step:GetPhysicsObject():EnableMotion(false)
+  step:SetModel("models/hunter/blocks/cube4x4x1.mdl") step:SetPos(ground(700, -300) + Vector(0, 0, 24)) step:Spawn() step:GetPhysicsObject():EnableMotion(false)
+  step:SetMoveType(MOVETYPE_NONE) step:PhysicsDestroy() step:PhysicsInitStatic(SOLID_VPHYSICS)
   local lo, hi = step:WorldSpaceAABB()
+  lo = lo - FIELD hi = hi - FIELD
   local top = area(lo.x + 5, lo.y + 5, hi.x - 5, hi.y - 5, hi.z - z)
-  local join = area(3600, hi.y, 3800, 0)
+  local join = area(600, hi.y, 800, 0)
   parts[5]:ConnectTo(join) join:ConnectTo(parts[5]) join:ConnectTo(top) top:ConnectTo(join)
-  who = person(1, Vector(3700, -300, hi.z))
-  bot = call("nextbot_test_kill", who, ground(3700, 700))
+  who = person(1, ground(700, -300) + Vector(0, 0, hi.z - z))
+  bot = call(class, who, ground(700, 700))
   if not bot then return end
-  hunt("up a ledge " .. n(hi.z - z) .. " high", bot, who, 12, 0)
+  hunt("up a ledge " .. n(hi.z - z) .. " high", bot, who, 10, 0)
   if IsValid(bot) then bot:Remove() end
 end
 
@@ -192,9 +207,12 @@ hook.Add("InitPostEntity", "nextbot_check", function()
       if w[1] == "nextbot" then classes[#classes + 1] = w[2] end
     end
     if #classes == 0 then ENGINE_CHECK_LEFT("nextbots") return end
-    floor = util.TraceLine({ start = Vector(0, 0, 0), endpos = Vector(0, 0, -20000), mask = MASK_SOLID_BRUSHONLY }).HitPos.z
+    floor = util.TraceLine({ start = FIELD, endpos = FIELD - Vector(0, 0, 20000), mask = MASK_SOLID_BRUSHONLY }).HitPos.z
+    out("field at " .. n(floor) .. ", its corners " .. n(ground(-200, -500).z) .. " " .. n(ground(1500, 0).z) .. " " .. n(ground(1500, 1500).z) .. " " .. n(ground(0, 1500).z))
     routine = coroutine.create(function()
       for _, class in ipairs(classes) do watch(class) end
+      navmesh.Reset()
+      for i = 1, #classes, 2 do watch(classes[i], true) end
       onMesh("nextbot_test_kill")
     end)
     hook.Add("Think", "nextbot_check", function()

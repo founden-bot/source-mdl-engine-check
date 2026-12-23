@@ -1,4 +1,3 @@
-player models/player/almighty/almighty_mage.mdl models/player/kleiner.mdl
 nextbot nextbot_test_kill
 nextbot nextbot_test_follow
 nextbot nextbot_test_hurt
