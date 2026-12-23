@@ -1,0 +1,56 @@
+name: engine
+on:
+  push:
+  workflow_dispatch:
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore the server
+        id: server
+        uses: actions/cache@v4
+        with:
+          path: ~/gmod
+          key: gmod-ds-linux-1
+      - name: Install the server
+        if: steps.server.outputs.cache-hit != 'true'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lib32gcc-s1 lib32stdc++6 libtinfo5:i386 libncurses5:i386 || sudo apt-get install -y -qq lib32gcc-s1 lib32stdc++6
+          mkdir -p ~/steamcmd ~/gmod && cd ~/steamcmd
+          curl -sSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xz
+          for i in 1 2 3; do ./steamcmd.sh +force_install_dir ~/gmod +login anonymous +app_update 4020 validate +quit | tail -5 && [ -f ~/gmod/srcds_run ] && break; done
+          du -sh ~/gmod
+      - name: Libraries for a cached server
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lib32gcc-s1 lib32stdc++6 lib32z1 libtinfo6:i386 libncurses6:i386 libcurl4:i386 || true
+          ls ~/gmod ~/gmod/bin | head -80
+      - name: Run
+        run: |
+          mkdir -p ~/gmod/garrysmod/addons/check
+          cp -r addon/* ~/gmod/garrysmod/addons/check/
+          cd ~/gmod
+          echo 'sv_hibernate_think 1' >> garrysmod/cfg/server.cfg
+          timeout 240 ./srcds_run -game garrysmod -console -norestart -nohltv -insecure -disableluarefresh +sv_lan 1 +sv_hibernate_think 1 +maxplayers 4 +gamemode sandbox +map gm_flatgrass 2>&1 | tee ~/log.txt | tail -200 || true
+          echo ======
+          grep -F '[check]' ~/log.txt || (echo 'the check never ran'; exit 1)
+  windows-tools:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\steamcmd, C:\gmod | Out-Null
+          Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile C:\steamcmd\s.zip
+          Expand-Archive C:\steamcmd\s.zip C:\steamcmd
+          foreach ($i in 1..3) { & C:\steamcmd\steamcmd.exe +force_install_dir C:\gmod +login anonymous +app_update 4020 validate +quit | Select-Object -Last 5; if (Test-Path C:\gmod\srcds.exe) { break } }
+          Get-ChildItem C:\gmod, C:\gmod\bin -File | Select-Object -ExpandProperty Name
+          Get-ChildItem C:\gmod -Recurse -Filter *.exe | Select-Object -ExpandProperty FullName
