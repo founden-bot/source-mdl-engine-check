@@ -1,0 +1,8 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/player/almighty/almighty_dwarf/almighty_dwarf"
+	"$surfaceprop" "flesh"
+	"$halflambert" "1"
+	"$nocull" "1"
+	"$bumpmap" "models/player/almighty/almighty_dwarf/almighty_dwarf_normal"
+}

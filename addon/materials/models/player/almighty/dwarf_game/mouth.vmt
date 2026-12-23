@@ -1,6 +1,0 @@
-"VertexLitGeneric"
-{
-	"$basetexture" "models/player/almighty/dwarf_game/mouth"
-	"$surfaceprop" "flesh"
-	"$nocull" "1"
-}

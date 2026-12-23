@@ -1,0 +1,6 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/player/almighty/mmd_mage/mmd_mage"
+	"$surfaceprop" "flesh"
+	"$halflambert" "1"
+}

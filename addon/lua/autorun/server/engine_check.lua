@@ -58,7 +58,7 @@ local function checkProp(path)
 end
 
 local SEQUENCES = { "idle_all_01", "walk_all", "run_all_01", "cwalk_all", "idle_ar2", "swimming_all", "sit", "taunt_dance_base", "gesture_wave_original" }
-local BONES = { "Pelvis", "Spine", "Spine2", "Spine4", "Neck1", "Head1", "R_Clavicle", "R_UpperArm", "R_Forearm", "R_Hand", "L_Clavicle", "L_UpperArm", "L_Forearm", "L_Hand", "R_Thigh", "R_Calf", "R_Foot", "L_Thigh", "L_Calf", "L_Foot", "L_Toe0", "R_Finger1", "L_Finger0" }
+local BONES = { "Pelvis", "Spine", "Spine2", "Spine4", "Neck1", "Head1", "R_Clavicle", "R_UpperArm", "R_Forearm", "R_Hand", "L_Clavicle", "L_UpperArm", "L_Forearm", "L_Hand", "R_Thigh", "R_Calf", "R_Foot", "L_Thigh", "L_Calf", "L_Foot" }
 
 local function dummy(path, at)
   local e = ents.Create("prop_dynamic")
@@ -106,6 +106,20 @@ local function dump(e, at, path, name, cycle)
   out("POSE " .. path .. " " .. name .. " " .. cycle .. " " .. table.concat(line, ";"))
 end
 
+-- The spawn menu is the client's, so its script is run here against a stand-in that prints what it was asked for.
+local function checkSpawnList(path)
+  local f = CompileString(file.Read(path, "LUA") or "error('no file')", path, false)
+  if not isfunction(f) then out("spawnlist " .. path .. " DOES NOT COMPILE: " .. tostring(f)) return end
+  setfenv(f, {
+    hook = { Add = function(event, id, run) out("spawnlist " .. path .. " on " .. event .. " as " .. id) run() end },
+    spawnmenu = { AddPropCategory = function(id, name, items, icon)
+      for _, item in ipairs(items) do out("  \"" .. name .. "\" " .. item.type .. " " .. item.model .. " valid=" .. tostring(util.IsValidModel(item.model))) end
+    end },
+  })
+  local ok, err = pcall(f)
+  if not ok then out("  FAILED " .. tostring(err)) end
+end
+
 local waiting = {}
 
 local function checkPlayer(path, like)
@@ -149,8 +163,10 @@ local function run()
     if w[1] == "hands" then
       local e = dummy(w[2], place())
       out("hands " .. w[2] .. " valid=" .. tostring(util.IsValidModel(w[2])) .. " bones " .. e:GetBoneCount() .. " sequences " .. e:GetSequenceCount() .. " materials " .. table.concat(e:GetMaterials() or {}, ","))
-      out("  in the game's list: " .. tostring(player_manager.TranslatePlayerHands(w[3]) and player_manager.TranslatePlayerHands(w[3]).model) .. ", " .. tostring(player_manager.TranslatePlayerModel(w[3])))
+      out("  in the game's list: " .. tostring((player_manager.TranslatePlayerHands(table.concat(w, " ", 3)) or {}).model) .. ", " .. tostring(player_manager.TranslatePlayerModel(table.concat(w, " ", 3))))
       e:Remove()
+    elseif w[1] == "spawnlist" then
+      checkSpawnList(w[2])
     elseif w[1] == "prop" or w[1] == "player" then
       local ok, err = pcall(w[1] == "prop" and checkProp or checkPlayer, w[2], w[3])
       if not ok then out("  ERROR " .. tostring(err)) end

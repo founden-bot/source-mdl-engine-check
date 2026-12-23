@@ -1,0 +1,7 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/player/almighty/almighty_fox/mouth"
+	"$surfaceprop" "flesh"
+	"$halflambert" "1"
+	"$nocull" "1"
+}

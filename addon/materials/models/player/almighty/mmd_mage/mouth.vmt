@@ -1,0 +1,7 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/player/almighty/mmd_mage/mouth"
+	"$surfaceprop" "flesh"
+	"$halflambert" "1"
+	"$nocull" "1"
+}

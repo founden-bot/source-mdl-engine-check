@@ -1,0 +1,11 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "models/player/almighty/almighty_mage/almighty_mage"
+	"$surfaceprop" "flesh"
+	"$halflambert" "1"
+	"$bumpmap" "models/player/almighty/almighty_mage/almighty_mage_normal"
+	"$phong" "1"
+	"$phongboost" "1.00"
+	"$phongexponent" "34"
+	"$phongfresnelranges" "[0.05 0.5 1]"
+}
