@@ -70,38 +70,42 @@ local function dummy(path, at)
   return e
 end
 
--- A new one for each pose: an entity's bones are worked out once in a tick.
-local function pose(path, at, name, cycle, dump)
+-- One entity for each pose, read half a second later: an entity's bones are worked out in the engine's own time.
+local function stand(path, at, name, cycle)
   local e = dummy(path, at)
   local s = e:LookupSequence(name)
   if not s or s < 0 then e:Remove() return nil end
-  e:SetSequence(s)
+  e:ResetSequence(s)
   e:SetCycle(cycle)
   e:SetPlaybackRate(0)
+  return e
+end
+
+local function read(e, at)
   local r = {}
   for _, b in ipairs(BONES) do
     local i = e:LookupBone("ValveBiped.Bip01_" .. b)
-    if i then
-      local m = e:GetBoneMatrix(i)
-      if m then r[b] = { m:GetTranslation() - at, m:GetAngles() } end
-    end
+    local m = i and e:GetBoneMatrix(i)
+    if m then r[b] = { m:GetTranslation() - at, m:GetAngles() } end
   end
-  if dump then
-    local line = {}
-    for i = 0, e:GetBoneCount() - 1 do
-      local m = e:GetBoneMatrix(i)
-      local t = {}
-      if m then
-        m:SetTranslation(m:GetTranslation() - at)
-        for _, row in ipairs(m:ToTable()) do for c = 1, 4 do t[#t + 1] = string.format("%.4f", row[c]) end end
-        line[#line + 1] = e:GetBoneName(i) .. "=" .. table.concat(t, ",", 1, 12)
-      end
-    end
-    out("POSE " .. path .. " " .. name .. " " .. cycle .. " " .. table.concat(line, ";"))
-  end
-  e:Remove()
   return r
 end
+
+local function dump(e, at, path, name, cycle)
+  local line = {}
+  for i = 0, e:GetBoneCount() - 1 do
+    local m = e:GetBoneMatrix(i)
+    local t = {}
+    if m then
+      m:SetTranslation(m:GetTranslation() - at)
+      for _, row in ipairs(m:ToTable()) do for c = 1, 4 do t[#t + 1] = string.format("%.4f", row[c]) end end
+      line[#line + 1] = e:GetBoneName(i) .. "=" .. table.concat(t, ",", 1, 12)
+    end
+  end
+  out("POSE " .. path .. " " .. name .. " " .. cycle .. " " .. table.concat(line, ";"))
+end
+
+local waiting = {}
 
 local function checkPlayer(path, like)
   out("player " .. path .. " exists=" .. tostring(file.Exists(path, "GAME")) .. " valid=" .. tostring(util.IsValidModel(path)) .. " ragdoll=" .. tostring(util.IsValidRagdoll(path)))
@@ -115,22 +119,9 @@ local function checkPlayer(path, like)
   for i = 1, #(a:GetAttachments() or {}) do names[i] = a:GetAttachments()[i].name end
   out("  attachments " .. table.concat(names, ","))
   for _, s in ipairs({ "ragdoll", unpack(SEQUENCES) }) do
-    for _, cycle in ipairs({ 0.05, 0.55 }) do
-      local x, y = pose(path, at, s, cycle, cycle > 0.5), pose(like, at, s, cycle)
-      if not x then out("  " .. s .. ": not found") break end
-      if y then
-        local worst, which, low = 0, "", 1e9
-        for name, m in pairs(x) do
-          low = math.min(low, m[1].z)
-          local o = y[name]
-          if o then
-            local d = math.deg(math.acos(math.Clamp((m[2]:Forward():Dot(o[2]:Forward()) + m[2]:Right():Dot(o[2]:Right()) + m[2]:Up():Dot(o[2]:Up()) - 1) / 2, -1, 1)))
-            if d > worst then worst, which = d, name end
-          end
-        end
-        out(string.format("  %s@%.2f worst turn %.2f deg at %s, lowest bone %.2f, pelvis %s (like %s), head %s, r_hand %s (like %s), l_foot %s (like %s)", s, cycle, worst, which, low,
-          x.Pelvis and vec(x.Pelvis[1]) or "-", y.Pelvis and vec(y.Pelvis[1]) or "-", x.Head1 and vec(x.Head1[1]) or "-", x.R_Hand and vec(x.R_Hand[1]) or "-", y.R_Hand and vec(y.R_Hand[1]) or "-", x.L_Foot and vec(x.L_Foot[1]) or "-", y.L_Foot and vec(y.L_Foot[1]) or "-"))
-      end
+    for _, cycle in ipairs({ 0.05, 0.4 }) do
+      local x, y = stand(path, at, s, cycle), stand(like, at, s, cycle)
+      if x and y then waiting[#waiting + 1] = { path, s, cycle, x, y, at } else out("  " .. s .. ": found " .. tostring(x ~= nil) .. " " .. tostring(y ~= nil)) end
     end
   end
   a:Remove() b:Remove()
@@ -164,6 +155,25 @@ local function run()
       if not ok then out("  ERROR " .. tostring(err)) end
     end
   end
+  timer.Simple(1, function()
+    for _, w in ipairs(waiting) do
+      local x, y, at = read(w[4], w[6]), read(w[5], w[6]), w[6]
+      local worst, which, low = 0, "", 1e9
+      for name, m in pairs(x) do
+        low = math.min(low, m[1].z)
+        local o = y[name]
+        if o then
+          local d = math.deg(math.acos(math.Clamp((m[2]:Forward():Dot(o[2]:Forward()) + m[2]:Right():Dot(o[2]:Right()) + m[2]:Up():Dot(o[2]:Up()) - 1) / 2, -1, 1)))
+          if d > worst then worst, which = d, name end
+        end
+      end
+      local function p(t, n) return t[n] and vec(t[n][1]) or "-" end
+      out(string.format("anim %s %s@%.2f worst turn %.2f deg at %s, lowest %.2f | pelvis %s (%s) head %s (%s) r_hand %s (%s) l_foot %s (%s)", string.GetFileFromFilename(w[1]), w[2], w[3], worst, which, low,
+        p(x, "Pelvis"), p(y, "Pelvis"), p(x, "Head1"), p(y, "Head1"), p(x, "R_Hand"), p(y, "R_Hand"), p(x, "L_Foot"), p(y, "L_Foot")))
+      if w[3] > 0.2 then dump(w[4], at, w[1], w[2], w[3]) end
+      w[4]:Remove() w[5]:Remove()
+    end
+  end)
   timer.Simple(8, function()
     for _, p in ipairs(falling) do
       local e = p[2]
