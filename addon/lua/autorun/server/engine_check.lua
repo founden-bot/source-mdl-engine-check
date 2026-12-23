@@ -78,6 +78,7 @@ local function stand(path, at, name, cycle)
   e:ResetSequence(s)
   e:SetCycle(cycle)
   e:SetPlaybackRate(0)
+  e:SetPoseParameter("move_x", 1)
   return e
 end
 
@@ -118,9 +119,9 @@ local function checkPlayer(path, like)
   local names = {}
   for i = 1, #(a:GetAttachments() or {}) do names[i] = a:GetAttachments()[i].name end
   out("  attachments " .. table.concat(names, ","))
-  for _, s in ipairs({ "ragdoll", unpack(SEQUENCES) }) do
+  for _, s in ipairs({ "reference", unpack(SEQUENCES) }) do
     for _, cycle in ipairs({ 0.05, 0.4 }) do
-      local x, y = stand(path, at, s, cycle), stand(like, at, s, cycle)
+      local x, y = stand(path, at, s, cycle), stand(like, at, s == "reference" and "ragdoll" or s, cycle)
       if x and y then waiting[#waiting + 1] = { path, s, cycle, x, y, at } else out("  " .. s .. ": found " .. tostring(x ~= nil) .. " " .. tostring(y ~= nil)) end
     end
   end
