@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 concurrency:
   group: engine-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -42,15 +42,23 @@ jobs:
           timeout 240 ./srcds_run -game garrysmod -console -norestart -nohltv -insecure -disableluarefresh +sv_lan 1 +sv_hibernate_think 1 +maxplayers 4 +gamemode sandbox +map gm_flatgrass 2>&1 | tee ~/log.txt | tail -200 || true
           echo ======
           grep -F '[check]' ~/log.txt || (echo 'the check never ran'; exit 1)
-  windows-tools:
-    runs-on: windows-latest
-    timeout-minutes: 40
+  game-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - shell: pwsh
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        id: server
+        with:
+          path: ~/gmod
+          key: gmod-ds-linux-1
+      - name: Describe the game's own models
         run: |
-          New-Item -ItemType Directory -Force C:\steamcmd, C:\gmod | Out-Null
-          Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile C:\steamcmd\s.zip
-          Expand-Archive C:\steamcmd\s.zip C:\steamcmd
-          foreach ($i in 1..3) { & C:\steamcmd\steamcmd.exe +force_install_dir C:\gmod +login anonymous +app_update 4020 validate +quit | Select-Object -Last 5; if (Test-Path C:\gmod\srcds.exe) { break } }
-          Get-ChildItem C:\gmod, C:\gmod\bin -File | Select-Object -ExpandProperty Name
-          Get-ChildItem C:\gmod -Recurse -Filter *.exe | Select-Object -ExpandProperty FullName
+          mkdir -p ~/m
+          python3 tools/from_vpk.py ~/gmod ~/m models/props_junk/wood_crate001a. models/props_c17/oildrum001. models/props_c17/furnituretable001a. models/props_c17/furniturechair001a. models/player/kleiner. models/m_anm. models/player/group01/male_07. scripts/surfaceproperties
+          cd ~/m
+          for f in models/props_junk/wood_crate001a models/props_c17/oildrum001 models/props_c17/furnituretable001a models/props_c17/furniturechair001a; do
+            echo "#### $f"; python3 $GITHUB_WORKSPACE/tools/dump_mdl.py $f.mdl; python3 $GITHUB_WORKSPACE/tools/dump_phy.py $f.phy
+          done
+          for f in models/player/kleiner; do echo "#### $f"; python3 $GITHUB_WORKSPACE/tools/dump_mdl.py $f.mdl 90; python3 $GITHUB_WORKSPACE/tools/dump_phy.py $f.phy 20000; done
+          echo "#### m_anm"; python3 $GITHUB_WORKSPACE/tools/dump_mdl.py models/m_anm.mdl 120
