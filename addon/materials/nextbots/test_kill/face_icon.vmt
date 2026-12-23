@@ -1,0 +1,9 @@
+"UnlitGeneric"
+{
+	"$basetexture" "nextbots/test_kill/face_icon"
+	"$translucent" "1"
+	"$vertexcolor" "1"
+	"$vertexalpha" "1"
+	"$nocull" "1"
+	"$nofog" "0"
+}

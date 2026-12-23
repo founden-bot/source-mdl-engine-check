@@ -40,8 +40,8 @@ jobs:
           cp -r addon/* ~/gmod/garrysmod/addons/check/
           cd ~/gmod
           printf 'sv_hibernate_think 1\nsv_lan 1\n' > garrysmod/cfg/server.cfg
-          script -qefc "timeout 150 ./srcds_run -game garrysmod -console -norestart -nohltv -insecure -disableluarefresh -ip 127.0.0.1 +sv_lan 1 +sv_hibernate_think 1 +maxplayers 4 +gamemode sandbox +map gm_flatgrass" ~/log.txt > /dev/null < /dev/null &
-          for i in $(seq 1 24); do sleep 5; grep -qF "[check] done" garrysmod/data/engine_check.txt 2>/dev/null && break; done
+          script -qefc "timeout 260 ./srcds_run -game garrysmod -console -norestart -nohltv -insecure -disableluarefresh -ip 127.0.0.1 +sv_lan 1 +sv_hibernate_think 1 +maxplayers 4 +gamemode sandbox +map gm_flatgrass" ~/log.txt > /dev/null < /dev/null &
+          for i in $(seq 1 46); do sleep 5; grep -qF "[check] done" garrysmod/data/engine_check.txt 2>/dev/null && break; done
           if ! grep -qF '[check] done' ~/log.txt garrysmod/data/engine_check.txt 2>/dev/null; then
             P=$(pgrep -f srcds_linux | tail -1); echo "still running: $P"; sudo gdb -p $P -batch -ex 'thread apply all bt 12' 2>/dev/null | grep -E '^#|^Thread' | head -60
           fi

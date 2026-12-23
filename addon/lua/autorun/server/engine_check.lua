@@ -2,6 +2,7 @@
 --   prop <path>            spawned as prop_physics above the ground, left to fall, and read again once it lies still
 --   player <path> <like>   its animations compared bone by bone with those of the game's own player model <like>,
 --                          then spawned as prop_ragdoll and left to fall
+--   nextbot <class>        see nextbot_check.lua
 file.Write("engine_check.txt", "")
 local function out(s)
   print("[check] " .. tostring(s))
@@ -215,9 +216,18 @@ local function run()
         out("after 8s " .. p[1] .. " IS GONE")
       end
     end
-    out("done")
-    timer.Simple(0.5, function() engine.CloseServer() end)
+    ENGINE_CHECK_LEFT("models")
   end)
+end
+
+-- The server closes once the models and the nextbots (nextbot_check.lua) are both read.
+local left = { models = true, nextbots = true }
+function ENGINE_CHECK_OUT(s) out(s) end
+function ENGINE_CHECK_LEFT(part)
+  left[part] = nil
+  if next(left) then return end
+  out("done")
+  timer.Simple(0.5, function() engine.CloseServer() end)
 end
 
 hook.Add("InitPostEntity", "engine_check", function()
