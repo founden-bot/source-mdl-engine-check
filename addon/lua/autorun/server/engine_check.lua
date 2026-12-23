@@ -1,5 +1,9 @@
 -- Loads every model listed in models.txt and prints what the engine reports for it.
-local function out(s) print("[check] " .. tostring(s)) end
+file.Write("engine_check.txt", "")
+local function out(s)
+  print("[check] " .. tostring(s))
+  file.Append("engine_check.txt", "[check] " .. tostring(s) .. "\n")
+end
 
 local function vec(v) return string.format("%.3f %.3f %.3f", v.x, v.y, v.z) end
 
